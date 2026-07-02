@@ -16,4 +16,9 @@ public class Claim
     public ClaimStatus Status { get; set; } = ClaimStatus.Submitted;
     public DateTime CreatedAt { get; set; }
     public DateTime LastUpdatedAt { get; set; }
+
+    // Machine-learned fraud assessment, computed when the claim is filed.
+    // Null for claims filed before scoring existed.
+    public double? FraudScore { get; set; }
+    public FraudRisk? FraudRisk { get; set; }
 }

@@ -15,7 +15,12 @@ public class ClaimResponse
     public DateTime CreatedAt { get; set; }
     public DateTime LastUpdatedAt { get; set; }
 
-    public static ClaimResponse FromEntity(Claim claim) => new()
+    // Fraud assessment — populated only for reviewers (see includeFraud below).
+    // Policyholders never see a score on their own claim.
+    public double? FraudScore { get; set; }
+    public string? FraudRisk { get; set; }
+
+    public static ClaimResponse FromEntity(Claim claim, bool includeFraud = false) => new()
     {
         Id = claim.Id,
         PolicyId = claim.PolicyId,
@@ -26,6 +31,8 @@ public class ClaimResponse
         ResolutionNotes = claim.ResolutionNotes,
         Status = claim.Status.ToString(),
         CreatedAt = claim.CreatedAt,
-        LastUpdatedAt = claim.LastUpdatedAt
+        LastUpdatedAt = claim.LastUpdatedAt,
+        FraudScore = includeFraud ? claim.FraudScore : null,
+        FraudRisk = includeFraud ? claim.FraudRisk?.ToString() : null
     };
 }

@@ -33,7 +33,7 @@ public class ClaimAuthorizationTests : IDisposable
         _connection.Dispose();
     }
 
-    private ClaimService ServiceAs(ICurrentUser user) => new(_db, user, new NullClaimNotifier());
+    private ClaimService ServiceAs(ICurrentUser user) => new(_db, user, new NullClaimNotifier(), new FakeFraudScorer());
 
     // Seeds a user + an owned policy, and returns a filed claim id (filed as the owner).
     private async Task<int> SeedOwnedClaimAsync()

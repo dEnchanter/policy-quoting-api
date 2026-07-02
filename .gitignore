@@ -22,6 +22,9 @@ x86/
 *.db-shm
 *.db-wal
 
+# Trained ML model (regenerated deterministically on first run)
+fraud-model.zip
+
 # Test results / coverage
 [Tt]est[Rr]esult*/
 *.coverage

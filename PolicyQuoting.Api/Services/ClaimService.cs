@@ -2,6 +2,7 @@ using Microsoft.EntityFrameworkCore;
 using PolicyQuoting.Api.Data;
 using PolicyQuoting.Api.Dtos;
 using PolicyQuoting.Api.Exceptions;
+using PolicyQuoting.Api.Fraud;
 using PolicyQuoting.Api.Models;
 using PolicyQuoting.Api.Realtime;
 
@@ -12,12 +13,14 @@ public class ClaimService : IClaimService
     private readonly AppDbContext _db;
     private readonly ICurrentUser _currentUser;
     private readonly IClaimNotifier _notifier;
+    private readonly IFraudScorer _fraudScorer;
 
-    public ClaimService(AppDbContext db, ICurrentUser currentUser, IClaimNotifier notifier)
+    public ClaimService(AppDbContext db, ICurrentUser currentUser, IClaimNotifier notifier, IFraudScorer fraudScorer)
     {
         _db = db;
         _currentUser = currentUser;
         _notifier = notifier;
+        _fraudScorer = fraudScorer;
     }
 
     // Single source of truth for the state machine: the set of legal (from -> to) moves.
@@ -32,9 +35,11 @@ public class ClaimService : IClaimService
 
     public async Task<Claim> FileClaimAsync(FileClaimRequest request)
     {
-        // Include the owning quote so we can check the policy belongs to the caller.
+        // Include the owning quote (for ownership) plus its vehicle and customer, which
+        // the fraud model needs as features.
         var policy = await _db.Policies
-            .Include(p => p.Quote)
+            .Include(p => p.Quote).ThenInclude(q => q.Vehicle)
+            .Include(p => p.Quote).ThenInclude(q => q.Customer)
             .FirstOrDefaultAsync(p => p.Id == request.PolicyId)
             ?? throw new NotFoundException($"Policy {request.PolicyId} was not found.");
 
@@ -57,6 +62,15 @@ public class ClaimService : IClaimService
             CreatedAt = now,
             LastUpdatedAt = now
         };
+
+        // Score for fraud at file-time and persist the assessment with the claim.
+        var features = FraudFeatureExtractor.Extract(
+            request.IncidentDate, request.ClaimedAmount,
+            policy, policy.Quote.Vehicle, policy.Quote.Customer,
+            DateOnly.FromDateTime(now));
+        var assessment = _fraudScorer.Score(features);
+        claim.FraudScore = assessment.Score;
+        claim.FraudRisk = assessment.Risk;
 
         _db.Claims.Add(claim);
         await _db.SaveChangesAsync();

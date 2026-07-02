@@ -36,6 +36,12 @@ namespace PolicyQuoting.Api.Migrations
                         .IsRequired()
                         .HasColumnType("TEXT");
 
+                    b.Property<int?>("FraudRisk")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<double?>("FraudScore")
+                        .HasColumnType("REAL");
+
                     b.Property<DateOnly>("IncidentDate")
                         .HasColumnType("TEXT");
 

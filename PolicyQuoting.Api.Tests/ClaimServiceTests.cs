@@ -30,7 +30,7 @@ public class ClaimServiceTests : IDisposable
         _db.Database.EnsureCreated();
         // These tests exercise the state machine, not ownership, so act as a Reviewer
         // (reviewers bypass ownership checks). Ownership is covered separately.
-        _service = new ClaimService(_db, FakeCurrentUser.Reviewer(), new NullClaimNotifier());
+        _service = new ClaimService(_db, FakeCurrentUser.Reviewer(), new NullClaimNotifier(), new FakeFraudScorer());
     }
 
     public void Dispose()
@@ -90,6 +90,18 @@ public class ClaimServiceTests : IDisposable
 
         Assert.Equal(ClaimStatus.Submitted, claim.Status);
         Assert.Equal(policyId, claim.PolicyId);
+    }
+
+    [Fact]
+    public async Task FileClaim_StoresFraudAssessmentAtFileTime()
+    {
+        var policyId = await SeedPolicyAsync();
+
+        // The test service uses FakeFraudScorer (score 0.2 -> Low band).
+        var claim = await _service.FileClaimAsync(ClaimRequest(policyId));
+
+        Assert.Equal(0.2, claim.FraudScore);
+        Assert.Equal(FraudRisk.Low, claim.FraudRisk);
     }
 
     [Fact]

@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using PolicyQuoting.Api.Data;
+using PolicyQuoting.Api.Fraud;
 using PolicyQuoting.Api.Middleware;
 using PolicyQuoting.Api.Realtime;
 using PolicyQuoting.Api.Services;
@@ -97,6 +98,14 @@ builder.Services.AddScoped<IClaimService, ClaimService>();
 // Real-time: SignalR server (in the shared framework) + the notifier ClaimService uses.
 builder.Services.AddSignalR();
 builder.Services.AddScoped<IClaimNotifier, SignalRClaimNotifier>();
+
+// Fraud scoring (ML.NET). Ensure the model file exists (trains synthetic data on first
+// run), then register the scorer as a singleton so the model loads once.
+var fraudModelPath = Path.Combine(builder.Environment.ContentRootPath, "fraud-model.zip");
+FraudModelTrainer.EnsureModelExists(
+    fraudModelPath, LoggerFactory.Create(b => b.AddConsole()).CreateLogger("FraudModelTrainer"));
+builder.Services.AddSingleton<IFraudScorer>(sp =>
+    new FraudScorer(fraudModelPath, sp.GetService<ILogger<FraudScorer>>()));
 
 var app = builder.Build();
 
