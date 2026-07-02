@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PolicyQuoting — live claim feed</title>
+    <style>
+        :root { color-scheme: light dark; }
+        body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; }
+        h1 { font-size: 1.25rem; }
+        fieldset { border: 1px solid #8884; border-radius: 8px; margin-bottom: 1rem; }
+        label { display: inline-block; min-width: 5rem; }
+        input { padding: 0.3rem 0.4rem; margin: 0.2rem 0; }
+        button { padding: 0.4rem 0.8rem; cursor: pointer; }
+        #status { font-weight: 600; }
+        #log { list-style: none; padding: 0; margin: 0; }
+        #log li { padding: 0.5rem 0.7rem; border-left: 4px solid #4a90d9; background: #4a90d922;
+                  margin-bottom: 0.4rem; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+        #log li.filed { border-left-color: #d98c4a; background: #d98c4a22; }
+        .muted { color: #8888; }
+    </style>
+</head>
+<body>
+    <h1>PolicyQuoting — live claim feed</h1>
+    <p class="muted">Log in, connect, and watch claim updates arrive in real time. Open two
+        browser windows (a policyholder and a reviewer) to see how the feed is scoped.</p>
+
+    <fieldset>
+        <legend>1. Log in</legend>
+        <div><label for="email">Email</label><input id="email" type="email" value="alice@example.com" /></div>
+        <div><label for="password">Password</label><input id="password" type="password" value="Password123!" /></div>
+        <button id="loginBtn">Log in &amp; connect</button>
+        <button id="disconnectBtn" disabled>Disconnect</button>
+    </fieldset>
+
+    <p>Status: <span id="status">disconnected</span></p>
+
+    <fieldset>
+        <legend>2. Live updates</legend>
+        <ul id="log"></ul>
+    </fieldset>
+
+    <!-- SignalR JS client from the official CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/microsoft-signalr/8.0.7/signalr.min.js"></script>
+    <script>
+        const $ = (id) => document.getElementById(id);
+        let connection = null;
+
+        function log(message, cssClass) {
+            const li = document.createElement('li');
+            if (cssClass) li.className = cssClass;
+            const time = new Date().toLocaleTimeString();
+            li.textContent = `[${time}] ${message}`;
+            $('log').prepend(li);
+        }
+
+        function setStatus(text) { $('status').textContent = text; }
+
+        async function login(email, password) {
+            const res = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email, password })
+            });
+            if (!res.ok) throw new Error(`Login failed (${res.status})`);
+            return (await res.json()).token;
+        }
+
+        async function connect(token) {
+            connection = new signalR.HubConnectionBuilder()
+                // Token goes in the query string — a WebSocket handshake can't carry headers.
+                .withUrl(`/hubs/claims?access_token=${encodeURIComponent(token)}`)
+                .withAutomaticReconnect()
+                .build();
+
+            // Server invokes "ReceiveClaimUpdate" on us; the name must match the hub constant.
+            connection.on('ReceiveClaimUpdate', (n) => {
+                const cssClass = n.action === 'Filed' ? 'filed' : '';
+                log(`${n.action}: claim #${n.claimId} (policy #${n.policyId}) → ${n.status}`, cssClass);
+            });
+
+            connection.onreconnecting(() => setStatus('reconnecting…'));
+            connection.onreconnected(() => setStatus('connected'));
+            connection.onclose(() => setStatus('disconnected'));
+
+            await connection.start();
+            setStatus('connected');
+            log('Connected to /hubs/claims', 'muted');
+        }
+
+        $('loginBtn').addEventListener('click', async () => {
+            try {
+                setStatus('logging in…');
+                const token = await login($('email').value, $('password').value);
+                await connect(token);
+                $('loginBtn').disabled = true;
+                $('disconnectBtn').disabled = false;
+            } catch (err) {
+                setStatus('error');
+                log(err.message);
+            }
+        });
+
+        $('disconnectBtn').addEventListener('click', async () => {
+            if (connection) await connection.stop();
+            $('loginBtn').disabled = false;
+            $('disconnectBtn').disabled = true;
+        });
+    </script>
+</body>
+</html>

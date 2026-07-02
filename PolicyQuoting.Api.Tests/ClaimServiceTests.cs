@@ -30,7 +30,7 @@ public class ClaimServiceTests : IDisposable
         _db.Database.EnsureCreated();
         // These tests exercise the state machine, not ownership, so act as a Reviewer
         // (reviewers bypass ownership checks). Ownership is covered separately.
-        _service = new ClaimService(_db, FakeCurrentUser.Reviewer());
+        _service = new ClaimService(_db, FakeCurrentUser.Reviewer(), new NullClaimNotifier());
     }
 
     public void Dispose()

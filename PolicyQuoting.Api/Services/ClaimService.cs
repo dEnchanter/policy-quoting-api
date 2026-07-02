@@ -3,6 +3,7 @@ using PolicyQuoting.Api.Data;
 using PolicyQuoting.Api.Dtos;
 using PolicyQuoting.Api.Exceptions;
 using PolicyQuoting.Api.Models;
+using PolicyQuoting.Api.Realtime;
 
 namespace PolicyQuoting.Api.Services;
 
@@ -10,11 +11,13 @@ public class ClaimService : IClaimService
 {
     private readonly AppDbContext _db;
     private readonly ICurrentUser _currentUser;
+    private readonly IClaimNotifier _notifier;
 
-    public ClaimService(AppDbContext db, ICurrentUser currentUser)
+    public ClaimService(AppDbContext db, ICurrentUser currentUser, IClaimNotifier notifier)
     {
         _db = db;
         _currentUser = currentUser;
+        _notifier = notifier;
     }
 
     // Single source of truth for the state machine: the set of legal (from -> to) moves.
@@ -58,6 +61,7 @@ public class ClaimService : IClaimService
         _db.Claims.Add(claim);
         await _db.SaveChangesAsync();
 
+        await _notifier.NotifyAsync(policy.Quote.UserId, ClaimNotification.For(claim, "Filed"));
         return claim;
     }
 
@@ -97,6 +101,7 @@ public class ClaimService : IClaimService
         var claim = await GetClaimAsync(id);
         Transition(claim, ClaimStatus.UnderReview);
         await _db.SaveChangesAsync();
+        await _notifier.NotifyAsync(claim.Policy.Quote.UserId, ClaimNotification.For(claim, "StatusChanged"));
         return claim;
     }
 
@@ -113,6 +118,7 @@ public class ClaimService : IClaimService
         Transition(claim, ClaimStatus.Approved);
         claim.ApprovedAmount = approvedAmount;
         await _db.SaveChangesAsync();
+        await _notifier.NotifyAsync(claim.Policy.Quote.UserId, ClaimNotification.For(claim, "StatusChanged"));
         return claim;
     }
 
@@ -122,6 +128,7 @@ public class ClaimService : IClaimService
         Transition(claim, ClaimStatus.Rejected);
         claim.ResolutionNotes = resolutionNotes;
         await _db.SaveChangesAsync();
+        await _notifier.NotifyAsync(claim.Policy.Quote.UserId, ClaimNotification.For(claim, "StatusChanged"));
         return claim;
     }
 

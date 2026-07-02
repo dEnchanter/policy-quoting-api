@@ -5,6 +5,7 @@ using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using PolicyQuoting.Api.Data;
 using PolicyQuoting.Api.Middleware;
+using PolicyQuoting.Api.Realtime;
 using PolicyQuoting.Api.Services;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -62,6 +63,23 @@ builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
             ValidAudience = jwtOptions.Audience,
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtOptions.Key))
         };
+
+        // Browsers can't set an Authorization header on a WebSocket handshake, so the
+        // SignalR client passes the token as ?access_token=... . Read it from the query
+        // string, but only for hub paths, so normal API calls keep using the header.
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 builder.Services.AddAuthorization();
 
@@ -75,6 +93,10 @@ builder.Services.AddScoped<IPremiumCalculator, PremiumCalculator>();
 builder.Services.AddScoped<IQuoteService, QuoteService>();
 builder.Services.AddScoped<IPolicyService, PolicyService>();
 builder.Services.AddScoped<IClaimService, ClaimService>();
+
+// Real-time: SignalR server (in the shared framework) + the notifier ClaimService uses.
+builder.Services.AddSignalR();
+builder.Services.AddScoped<IClaimNotifier, SignalRClaimNotifier>();
 
 var app = builder.Build();
 
@@ -90,9 +112,13 @@ app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 app.UseHttpsRedirection();
 
+// Serve the static real-time test page from wwwroot (e.g. /index.html).
+app.UseStaticFiles();
+
 app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
+app.MapHub<ClaimsHub>("/hubs/claims");
 
 app.Run();
