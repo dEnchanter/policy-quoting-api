@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PolicyQuoting.Api.Dtos;
 using PolicyQuoting.Api.Services;
@@ -5,6 +6,7 @@ using PolicyQuoting.Api.Services;
 namespace PolicyQuoting.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/policies")]
 public class PoliciesController : ControllerBase
 {

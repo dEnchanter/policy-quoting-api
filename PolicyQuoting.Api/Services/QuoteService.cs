@@ -10,11 +10,13 @@ public class QuoteService : IQuoteService
 {
     private readonly AppDbContext _db;
     private readonly IPremiumCalculator _premiumCalculator;
+    private readonly ICurrentUser _currentUser;
 
-    public QuoteService(AppDbContext db, IPremiumCalculator premiumCalculator)
+    public QuoteService(AppDbContext db, IPremiumCalculator premiumCalculator, ICurrentUser currentUser)
     {
         _db = db;
         _premiumCalculator = premiumCalculator;
+        _currentUser = currentUser;
     }
 
     public async Task<Quote> CreateQuoteAsync(CreateQuoteRequest request)
@@ -39,6 +41,7 @@ public class QuoteService : IQuoteService
 
         var quote = new Quote
         {
+            UserId = _currentUser.UserId,   // stamp ownership with the caller
             Customer = customer,
             Vehicle = vehicle,
             PremiumAmount = premium,
@@ -55,10 +58,27 @@ public class QuoteService : IQuoteService
 
     public async Task<Quote> GetQuoteAsync(int id)
     {
-        return await _db.Quotes
+        var quote = await _db.Quotes
             .Include(q => q.Customer)
             .Include(q => q.Vehicle)
             .FirstOrDefaultAsync(q => q.Id == id)
             ?? throw new NotFoundException($"Quote {id} was not found.");
+
+        EnsureCanAccess(quote);
+        return quote;
+    }
+
+    // A policyholder may only touch their own quote; a reviewer may touch any.
+    private void EnsureCanAccess(Quote quote)
+    {
+        if (_currentUser.IsReviewer)
+        {
+            return;
+        }
+
+        if (quote.UserId is null || quote.UserId != _currentUser.UserId)
+        {
+            throw new ForbiddenException($"You are not allowed to access quote {quote.Id}.");
+        }
     }
 }

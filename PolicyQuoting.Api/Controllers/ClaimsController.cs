@@ -1,10 +1,13 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PolicyQuoting.Api.Dtos;
+using PolicyQuoting.Api.Models;
 using PolicyQuoting.Api.Services;
 
 namespace PolicyQuoting.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/claims")]
 public class ClaimsController : ControllerBase
 {
@@ -37,7 +40,10 @@ public class ClaimsController : ControllerBase
         return Ok(claims.Select(ClaimResponse.FromEntity).ToList());
     }
 
+    // Claim transitions are reviewer-only. The role name matches UserRole.Reviewer,
+    // which is written into the JWT's role claim at login.
     [HttpPost("{id:int}/start-review")]
+    [Authorize(Roles = nameof(UserRole.Reviewer))]
     public async Task<ActionResult<ClaimResponse>> StartReview(int id)
     {
         var claim = await _claimService.StartReviewAsync(id);
@@ -45,6 +51,7 @@ public class ClaimsController : ControllerBase
     }
 
     [HttpPost("{id:int}/approve")]
+    [Authorize(Roles = nameof(UserRole.Reviewer))]
     public async Task<ActionResult<ClaimResponse>> Approve(int id, ApproveClaimRequest request)
     {
         var claim = await _claimService.ApproveAsync(id, request.ApprovedAmount);
@@ -52,6 +59,7 @@ public class ClaimsController : ControllerBase
     }
 
     [HttpPost("{id:int}/reject")]
+    [Authorize(Roles = nameof(UserRole.Reviewer))]
     public async Task<ActionResult<ClaimResponse>> Reject(int id, RejectClaimRequest request)
     {
         var claim = await _claimService.RejectAsync(id, request.ResolutionNotes);

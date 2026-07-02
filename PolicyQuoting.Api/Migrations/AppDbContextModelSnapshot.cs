@@ -134,6 +134,9 @@ namespace PolicyQuoting.Api.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("UserId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<int>("VehicleId")
                         .HasColumnType("INTEGER");
 
@@ -141,9 +144,39 @@ namespace PolicyQuoting.Api.Migrations
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex("UserId");
+
                     b.HasIndex("VehicleId");
 
                     b.ToTable("Quotes");
+                });
+
+            modelBuilder.Entity("PolicyQuoting.Api.Models.User", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("PasswordHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Role")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Email")
+                        .IsUnique();
+
+                    b.ToTable("Users");
                 });
 
             modelBuilder.Entity("PolicyQuoting.Api.Models.Vehicle", b =>
@@ -201,6 +234,10 @@ namespace PolicyQuoting.Api.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("PolicyQuoting.Api.Models.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId");
+
                     b.HasOne("PolicyQuoting.Api.Models.Vehicle", "Vehicle")
                         .WithMany()
                         .HasForeignKey("VehicleId")
@@ -208,6 +245,8 @@ namespace PolicyQuoting.Api.Migrations
                         .IsRequired();
 
                     b.Navigation("Customer");
+
+                    b.Navigation("User");
 
                     b.Navigation("Vehicle");
                 });

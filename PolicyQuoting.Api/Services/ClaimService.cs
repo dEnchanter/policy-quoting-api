@@ -9,10 +9,12 @@ namespace PolicyQuoting.Api.Services;
 public class ClaimService : IClaimService
 {
     private readonly AppDbContext _db;
+    private readonly ICurrentUser _currentUser;
 
-    public ClaimService(AppDbContext db)
+    public ClaimService(AppDbContext db, ICurrentUser currentUser)
     {
         _db = db;
+        _currentUser = currentUser;
     }
 
     // Single source of truth for the state machine: the set of legal (from -> to) moves.
@@ -27,8 +29,13 @@ public class ClaimService : IClaimService
 
     public async Task<Claim> FileClaimAsync(FileClaimRequest request)
     {
-        var policy = await _db.Policies.FirstOrDefaultAsync(p => p.Id == request.PolicyId)
+        // Include the owning quote so we can check the policy belongs to the caller.
+        var policy = await _db.Policies
+            .Include(p => p.Quote)
+            .FirstOrDefaultAsync(p => p.Id == request.PolicyId)
             ?? throw new NotFoundException($"Policy {request.PolicyId} was not found.");
+
+        EnsureCanAccessPolicy(policy);
 
         if (policy.Status != PolicyStatus.Active)
         {
@@ -56,8 +63,15 @@ public class ClaimService : IClaimService
 
     public async Task<Claim> GetClaimAsync(int id)
     {
-        return await _db.Claims.FirstOrDefaultAsync(c => c.Id == id)
+        // Load the claim with its policy's owning quote so ownership can be checked.
+        var claim = await _db.Claims
+            .Include(c => c.Policy)
+            .ThenInclude(p => p.Quote)
+            .FirstOrDefaultAsync(c => c.Id == id)
             ?? throw new NotFoundException($"Claim {id} was not found.");
+
+        EnsureCanAccessClaim(claim);
+        return claim;
     }
 
     public async Task<List<Claim>> GetClaimsAsync(int? policyId)
@@ -67,6 +81,12 @@ public class ClaimService : IClaimService
         if (policyId is not null)
         {
             query = query.Where(c => c.PolicyId == policyId);
+        }
+
+        // Policyholders only see claims on policies they own (derived via the quote).
+        if (!_currentUser.IsReviewer)
+        {
+            query = query.Where(c => c.Policy.Quote.UserId == _currentUser.UserId);
         }
 
         return await query.OrderByDescending(c => c.CreatedAt).ToListAsync();
@@ -103,6 +123,24 @@ public class ClaimService : IClaimService
         claim.ResolutionNotes = resolutionNotes;
         await _db.SaveChangesAsync();
         return claim;
+    }
+
+    // Ownership of a claim is derived: Claim -> Policy -> Quote -> UserId.
+    private void EnsureCanAccessClaim(Claim claim) => EnsureOwnsQuoteUser(claim.Policy.Quote.UserId);
+
+    private void EnsureCanAccessPolicy(Policy policy) => EnsureOwnsQuoteUser(policy.Quote.UserId);
+
+    private void EnsureOwnsQuoteUser(int? ownerUserId)
+    {
+        if (_currentUser.IsReviewer)
+        {
+            return;
+        }
+
+        if (ownerUserId is null || ownerUserId != _currentUser.UserId)
+        {
+            throw new ForbiddenException("You are not allowed to access this claim.");
+        }
     }
 
     // Enforces the state machine and stamps LastUpdatedAt. Throws if the move is illegal.
