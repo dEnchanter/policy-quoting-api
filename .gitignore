@@ -1,0 +1,43 @@
+# .NET build output
+bin/
+obj/
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+[Aa][Rr][Mm]/
+[Aa][Rr][Mm]64/
+
+# Rider / Visual Studio / VS Code
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vscode/
+
+# SQLite database files (regenerated via `dotnet ef database update`)
+*.db
+*.db-shm
+*.db-wal
+
+# Test results / coverage
+[Tt]est[Rr]esult*/
+*.coverage
+*.coveragexml
+coverage/
+
+# NuGet
+*.nupkg
+.nuget/
+
+# User secrets are stored outside the repo, but ignore just in case
+secrets.json
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Claude Code transient files
+.claude/scheduled_tasks.lock

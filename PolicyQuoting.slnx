@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="PolicyQuoting.Api.Tests/PolicyQuoting.Api.Tests.csproj" />
+  <Project Path="PolicyQuoting.Api/PolicyQuoting.Api.csproj" />
+</Solution>
